@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Race to Love ❤️</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        body {
+            font-family: 'Fredoka', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(135deg, #fce7f3 0%, #e0e7ff 50%, #fae8ff 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 1rem;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        .btn-bounce {
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+        .btn-bounce:active {
+            transform: scale(0.92);
+        }
+        .glass {
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 2px solid rgba(255, 255, 255, 0.95);
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col justify-between p-2 sm:p-4">
+
+    <!-- Top Header / HUD -->
+    <header class="w-full max-w-5xl mx-auto flex items-center justify-between gap-2 mb-2 z-20">
+        <div class="flex items-center gap-2 sm:gap-3">
+            <button id="menuBtn" class="hidden glass px-3 py-1.5 sm:px-4 sm:py-2 rounded-full font-semibold text-pink-600 shadow-md hover:bg-white btn-bounce text-xs sm:text-base flex items-center gap-1">
+                🏠 <span class="hidden sm:inline">Levels</span>
+            </button>
+            <div id="hudInfo" class="hidden glass px-3 py-1.5 sm:px-4 sm:py-2 rounded-full font-semibold text-slate-700 shadow-md text-xs sm:text-base flex items-center gap-2">
+                <span id="hudLevelBadge" class="px-2 py-0.5 rounded-full text-white text-xs">L1</span>
+                <span id="hudPair" class="truncate max-w-[140px] sm:max-w-none">Luka → Adriana Lima</span>
+            </div>
+        </div>
+        <h1 id="topTitle" class="text-xl sm:text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-pink-500 via-rose-500 to-purple-600 drop-shadow-sm">
+            Race to Love ❤️
+        </h1>
+        <div class="flex items-center gap-1.5 sm:gap-2">
+            <div id="heartsCounter" class="hidden glass px-2.5 sm:px-3 py-1.5 rounded-full font-semibold text-pink-600 shadow-md text-xs sm:text-sm">
+                💖 <span id="heartsNum">0/0</span>
+            </div>
+            <div id="deathsCounter" class="hidden glass px-2.5 sm:px-3 py-1.5 rounded-full font-semibold text-rose-500 shadow-md text-xs sm:text-sm">
+                💔 <span id="deathsNum">0</span>
+            </div>
+            <button id="restartBtn" class="hidden glass w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shadow-md hover:bg-white btn-bounce text-sm sm:text-base" title="Restart (R)">
+                🔄
+            </button>
+            <button id="muteBtn" class="glass w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shadow-md hover:bg-white btn-bounce text-base sm:text-lg" title="Toggle Sound">
+                🔊
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Game Container -->
+    <main class="relative flex-1 w-full max-w-5xl mx-auto min-h-0 flex items-center justify-center">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Level Selector Screen -->
+        <div id="menuOverlay" class="absolute inset-0 flex items-center justify-center p-2 sm:p-4 z-30">
+            <div class="glass rounded-3xl p-4 sm:p-7 w-full max-w-3xl shadow-2xl flex flex-col items-center text-center max-h-full overflow-y-auto">
+                <div class="text-3xl sm:text-4xl animate-float mb-1">💘</div>
+                <h2 class="text-2xl sm:text-4xl font-bold text-slate-800 mb-1">Race to Love</h2>
+                <p class="text-slate-600 text-xs sm:text-sm mb-4">Pick a couple and overcome the obstacles to unite them! Use <b>Arrows / WASD / Space</b> or touch buttons.</p>
+
+                <div id="levelGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
+                    <!-- Populated by JS with mini Canvas portraits -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Win Screen Overlay -->
+        <div id="winOverlay" class="hidden absolute inset-0 flex items-center justify-center p-4 z-40">
+            <div class="glass rounded-3xl p-5 sm:p-7 w-full max-w-md shadow-2xl flex flex-col items-center text-center border-4 border-pink-300">
+                <canvas id="winCanvas" width="240" height="120" class="mb-2 rounded-2xl bg-pink-50/70 border border-pink-200"></canvas>
+                <h2 id="winTitle" class="text-2xl sm:text-3xl font-bold text-pink-600 mb-1">True Love Reached!</h2>
+                <p id="winMessage" class="text-slate-700 font-medium mb-3 text-sm sm:text-base">Luka made it to Adriana Lima!</p>
+                <div class="flex gap-3 mb-5 text-xs sm:text-sm font-semibold">
+                    <div class="bg-pink-50 rounded-xl px-3 py-1.5 text-pink-700 border border-pink-200">
+                        💖 Hearts: <span id="winHearts">0/0</span>
+                    </div>
+                    <div class="bg-rose-50 rounded-xl px-3 py-1.5 text-rose-700 border border-rose-200">
+                        💔 Falls: <span id="winDeaths">0</span>
+                    </div>
+                </div>
+                <div class="flex flex-wrap justify-center gap-3 w-full">
+                    <button id="replayBtn" class="px-4 py-2.5 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold btn-bounce flex-1 text-sm sm:text-base">
+                        Replay ↺
+                    </button>
+                    <button id="nextLevelBtn" class="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white font-bold shadow-lg btn-bounce flex-1 text-sm sm:text-base">
+                        Next Level →
+                    </button>
+                </div>
+                <button id="winMenuBtn" class="mt-3 text-xs font-semibold text-slate-500 hover:text-pink-600 underline">
+                    Back to Level Menu
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- Mobile / Touch Controls Footer -->
+    <footer id="touchControls" class="hidden w-full max-w-5xl mx-auto pt-2 pb-1 flex items-center justify-between gap-4 z-20 px-1">
+        <div class="flex items-center gap-3">
+            <button id="btnLeft" class="glass w-16 h-14 sm:w-20 sm:h-16 rounded-2xl shadow-lg flex items-center justify-center text-2xl sm:text-3xl font-bold text-slate-700 active:bg-pink-100 btn-bounce">
+                ⬅️
+            </button>
+            <button id="btnRight" class="glass w-16 h-14 sm:w-20 sm:h-16 rounded-2xl shadow-lg flex items-center justify-center text-2xl sm:text-3xl font-bold text-slate-700 active:bg-pink-100 btn-bounce">
+                ➡️
+            </button>
+        </div>
+        <div class="hidden md:block text-xs sm:text-sm font-semibold text-slate-500 glass px-4 py-2 rounded-full">
+            Move: <b>A/D</b> or <b>←/→</b> &nbsp;|&nbsp; Jump: <b>W / ↑ / Space</b> (Double Jump!) &nbsp;|&nbsp; Restart: <b>R</b>
+        </div>
+        <button id="btnJump" class="bg-gradient-to-br from-pink-500 to-rose-500 text-white w-24 h-14 sm:w-28 sm:h-16 rounded-2xl shadow-lg flex items-center justify-center text-lg sm:text-xl font-bold active:brightness-95 btn-bounce">
+            JUMP ⬆️
+        </button>
+    </footer>
+
+    <script>
+        // ==========================================
+        // AUDIO SYSTEM (Web Audio API)
+        // ==========================================
+        let audioCtx = null;
+        let isMuted = false;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (AudioContext) audioCtx = new AudioContext();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playTone(freq, type, duration, endFreq = null, volume = 0.11) {
+            if (isMuted || !audioCtx) return;
+            try {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, audioCtx.currentTime + duration);
+                gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {}
+        }
+
+        function sfxJump(isDouble = false) {
+            initAudio();
+            if (isDouble) playTone(440, 'sine', 0.16, 820, 0.12);
+            else playTone(260, 'triangle', 0.14, 520, 0.13);
+        }
+        function sfxHeart() {
+            initAudio();
+            playTone(680, 'sine', 0.1, 1020, 0.11);
+            setTimeout(() => playTone(980, 'sine', 0.12, 1320, 0.09), 60);
+        }
+        function sfxSpring() {
+            initAudio();
+            playTone(220, 'sine', 0.25, 880, 0.14);
+        }
+        function sfxFail() {
+            initAudio();
+            playTone(240, 'sawtooth', 0.25, 70, 0.09);
+        }
+        function sfxWin() {
+            initAudio();
+            [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
+                setTimeout(() => playTone(n, 'sine', 0.35, null, 0.12), i * 110);
+            });
+        }
+
+        // ==========================================
+        // LEVEL DEFINITIONS
+        // ==========================================
+        const LEVELS = [
+            {
+                id: 0,
+                player: "Luka",
+                playerKey: "luka",
+                lover: "Adriana Lima",
+                loverKey: "adriana",
+                difficulty: "Easy",
+                theme: "Sunny Park",
+                badgeColor: "bg-emerald-500",
+                cardGrad: "from-emerald-50 to-sky-50 border-emerald-200 hover:border-emerald-400",
+                skyTop: "#bae6fd",
+                skyBottom: "#fef9c3",
+                goalX: 1680,
+                goalY: 300,
+                spawn: { x: 80, y: 380 },
+                platforms: [
+                    { x: 0, y: 460, w: 340, h: 120, type: 'solid', color: '#22c55e' },
+                    { x: 400, y: 425, w: 210, h: 40, type: 'solid', color: '#4ade80' },
+                    { x: 680, y: 380, w: 220, h: 40, type: 'moving', axis: 'x', range: 65, speed: 0.02, color: '#38bdf8' },
+                    { x: 980, y: 340, w: 210, h: 40, type: 'solid', color: '#4ade80' },
+                    { x: 1250, y: 390, w: 210, h: 40, type: 'moving', axis: 'y', range: 40, speed: 0.025, color: '#60a5fa' },
+                    { x: 1520, y: 360, w: 300, h: 160, type: 'solid', color: '#f472b6' }
+                ],
+                hazards: [
+                    { x: 490, y: 400, w: 34, h: 25, type: 'spike' },
+                    { x: 1065, y: 315, w: 36, h: 25, type: 'spike' }
+                ],
+                springs: [],
+                hearts: [
+                    { x: 260, y: 410 }, { x: 505, y: 335 }, { x: 790, y: 325 },
+                    { x: 1085, y: 265 }, { x: 1355, y: 320 }
+                ]
+            },
+            {
+                id: 1,
+                player: "Sandro",
+                playerKey: "sandro",
+                lover: "Mia",
+                loverKey: "mia",
+                difficulty: "Medium",
+                theme: "Sunset Rooftop",
+                badgeColor: "bg-amber-500",
+                cardGrad: "from-amber-50 to-orange-50 border-amber-200 hover:border-amber-400",
+                skyTop: "#fb923c",
+                skyBottom: "#fbcfe8",
+                goalX: 2050,
+                goalY: 250,
+                spawn: { x: 80, y: 380 },
+                platforms: [
+                    { x: 0, y: 460, w: 260, h: 120, type: 'solid', color: '#f59e0b' },
+                    { x: 340, y: 420, w: 145, h: 35, type: 'moving', axis: 'x', range: 60, speed: 0.035, color: '#fb923c' },
+                    { x: 590, y: 370, w: 160, h: 35, type: 'solid', color: '#ea580c' },
+                    { x: 830, y: 330, w: 135, h: 35, type: 'moving', axis: 'y', range: 65, speed: 0.04, color: '#f97316' },
+                    { x: 1060, y: 390, w: 185, h: 35, type: 'solid', color: '#ea580c' },
+                    { x: 1330, y: 310, w: 135, h: 35, type: 'moving', axis: 'x', range: 75, speed: 0.045, color: '#f43f5e' },
+                    { x: 1630, y: 345, w: 145, h: 35, type: 'moving', axis: 'y', range: 55, speed: 0.045, color: '#fb7185' },
+                    { x: 1880, y: 310, w: 300, h: 180, type: 'solid', color: '#f472b6' }
+                ],
+                hazards: [
+                    { x: 650, y: 345, w: 36, h: 25, type: 'spike' },
+                    { x: 760, y: 270, r: 16, type: 'bouncer', axis: 'y', range: 85, speed: 0.05, color: '#dc2626' },
+                    { x: 1510, y: 255, r: 17, type: 'bouncer', axis: 'y', range: 95, speed: 0.06, color: '#be123c' },
+                    { x: 1785, y: 210, w: 14, h: 120, type: 'laser', period: 160, phase: 0 }
+                ],
+                springs: [
+                    { x: 1185, y: 376, w: 42, h: 14 }
+                ],
+                hearts: [
+                    { x: 410, y: 365 }, { x: 668, y: 290 }, { x: 895, y: 230 },
+                    { x: 1205, y: 245 }, { x: 1395, y: 255 }, { x: 1700, y: 255 }
+                ]
+            },
+            {
+                id: 2,
+                player: "Nia",
+                playerKey: "nia",
+                lover: "Xuchucha",
+                loverKey: "xuchucha",
+                difficulty: "Hard",
+                theme: "Starry Twilight",
+                badgeColor: "bg-purple-600",
+                cardGrad: "from-purple-50 to-fuchsia-50 border-purple-200 hover:border-purple-400",
+                skyTop: "#4c1d95",
+                skyBottom: "#db2777",
+                darkBg: true,
+                goalX: 2350,
+                goalY: 220,
+                spawn: { x: 80, y: 380 },
+                platforms: [
+                    { x: 0, y: 460, w: 220, h: 120, type: 'solid', color: '#9333ea' },
+                    { x: 300, y: 410, w: 120, h: 30, type: 'disappearing', period: 180, phase: 0, color: '#c084fc' },
+                    { x: 510, y: 360, w: 125, h: 30, type: 'moving', axis: 'x', range: 70, speed: 0.055, color: '#a855f7' },
+                    { x: 750, y: 310, w: 120, h: 30, type: 'disappearing', period: 160, phase: 60, color: '#e879f9' },
+                    { x: 960, y: 360, w: 150, h: 30, type: 'solid', color: '#9333ea' },
+                    { x: 1190, y: 310, w: 115, h: 30, type: 'moving', axis: 'y', range: 80, speed: 0.06, color: '#c026d3' },
+                    { x: 1410, y: 260, w: 120, h: 30, type: 'disappearing', period: 150, phase: 30, color: '#e879f9' },
+                    { x: 1630, y: 320, w: 130, h: 30, type: 'moving', axis: 'x', range: 85, speed: 0.065, color: '#db2777' },
+                    { x: 1890, y: 300, w: 115, h: 30, type: 'disappearing', period: 145, phase: 80, color: '#f472b6' },
+                    { x: 2150, y: 280, w: 320, h: 200, type: 'solid', color: '#ec4899' }
+                ],
+                hazards: [
+                    { x: 435, y: 300, r: 16, type: 'bouncer', axis: 'y', range: 95, speed: 0.065, color: '#f43f5e' },
+                    { x: 665, y: 245, w: 14, h: 130, type: 'laser', period: 130, phase: 0 },
+                    { x: 1015, y: 335, w: 40, h: 25, type: 'spike' },
+                    { x: 1325, y: 220, r: 17, type: 'bouncer', axis: 'y', range: 105, speed: 0.07, color: '#fb7185' },
+                    { x: 1555, y: 195, w: 14, h: 130, type: 'laser', period: 120, phase: 50 },
+                    { x: 1810, y: 240, r: 17, type: 'bouncer', axis: 'y', range: 95, speed: 0.075, color: '#f43f5e' },
+                    { x: 2060, y: 195, w: 14, h: 130, type: 'laser', period: 110, phase: 20 }
+                ],
+                springs: [
+                    { x: 1062, y: 346, w: 38, h: 14 }
+                ],
+                hearts: [
+                    { x: 360, y: 355 }, { x: 570, y: 305 }, { x: 810, y: 255 },
+                    { x: 1080, y: 225 }, { x: 1470, y: 205 }, { x: 1945, y: 245 }
+                ]
+            },
+            {
+                id: 3,
+                player: "Nini",
+                playerKey: "nini",
+                lover: "***",
+                loverKey: "mystery",
+                difficulty: "Hardest",
+                theme: "Neon Mystery",
+                badgeColor: "bg-rose-600",
+                cardGrad: "from-slate-900/10 to-rose-100 border-rose-300 hover:border-rose-500",
+                skyTop: "#0f172a",
+                skyBottom: "#701a75",
+                darkBg: true,
+                goalX: 2680,
+                goalY: 210,
+                spawn: { x: 80, y: 380 },
+                platforms: [
+                    { x: 0, y: 460, w: 200, h: 120, type: 'solid', color: '#e11d48' },
+                    { x: 280, y: 410, w: 105, h: 28, type: 'disappearing', period: 130, phase: 0, color: '#fb7185' },
+                    { x: 470, y: 360, w: 105, h: 28, type: 'moving', axis: 'x', range: 75, speed: 0.07, color: '#f43f5e' },
+                    { x: 700, y: 300, w: 105, h: 28, type: 'moving', axis: 'y', range: 85, speed: 0.075, color: '#ec4899' },
+                    { x: 920, y: 330, w: 125, h: 28, type: 'solid', color: '#be123c' },
+                    { x: 1140, y: 270, w: 100, h: 28, type: 'disappearing', period: 120, phase: 40, color: '#fb7185' },
+                    { x: 1350, y: 320, w: 105, h: 28, type: 'moving', axis: 'x', range: 85, speed: 0.08, color: '#f43f5e' },
+                    { x: 1580, y: 260, w: 105, h: 28, type: 'moving', axis: 'y', range: 90, speed: 0.08, color: '#ec4899' },
+                    { x: 1800, y: 310, w: 125, h: 28, type: 'solid', color: '#be123c' },
+                    { x: 2020, y: 260, w: 100, h: 28, type: 'disappearing', period: 115, phase: 20, color: '#fb7185' },
+                    { x: 2230, y: 300, w: 105, h: 28, type: 'moving', axis: 'x', range: 75, speed: 0.085, color: '#f43f5e' },
+                    { x: 2490, y: 270, w: 320, h: 220, type: 'solid', color: '#a855f7' }
+                ],
+                hazards: [
+                    { x: 395, y: 300, r: 16, type: 'bouncer', axis: 'y', range: 100, speed: 0.075, color: '#fbbf24' },
+                    { x: 615, y: 230, w: 14, h: 140, type: 'laser', period: 100, phase: 0 },
+                    { x: 850, y: 240, r: 16, type: 'bouncer', axis: 'y', range: 100, speed: 0.085, color: '#f43f5e' },
+                    { x: 960, y: 305, w: 40, h: 25, type: 'spike' },
+                    { x: 1065, y: 200, w: 14, h: 145, type: 'laser', period: 95, phase: 45 },
+                    { x: 1265, y: 210, r: 17, type: 'bouncer', axis: 'y', range: 100, speed: 0.09, color: '#fbbf24' },
+                    { x: 1490, y: 190, w: 14, h: 145, type: 'laser', period: 90, phase: 10 },
+                    { x: 1720, y: 220, r: 17, type: 'bouncer', axis: 'y', range: 105, speed: 0.09, color: '#f43f5e' },
+                    { x: 1840, y: 285, w: 40, h: 25, type: 'spike' },
+                    { x: 1945, y: 190, w: 14, h: 140, type: 'laser', period: 85, phase: 30 },
+                    { x: 2150, y: 200, r: 17, type: 'bouncer', axis: 'y', range: 100, speed: 0.095, color: '#fbbf24' },
+                    { x: 2395, y: 180, w: 14, h: 140, type: 'laser', period: 85, phase: 0 }
+                ],
+                springs: [
+                    { x: 1005, y: 316, w: 36, h: 14 }
+                ],
+                hearts: [
+                    { x: 332, y: 355 }, { x: 522, y: 305 }, { x: 752, y: 210 },
+                    { x: 1190, y: 215 }, { x: 1632, y: 175 }, { x: 2070, y: 205 },
+                    { x: 2282, y: 240 }
+                ]
+            }
+        ];
+
+        // ==========================================
+        // GAME STATE & VARIABLES
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const winCanvas = document.getElementById('winCanvas');
+        const winCtx = winCanvas.getContext('2d');
+
+        let viewW = 900;
+        let viewH = 540;
+        let gameState = 'menu'; // 'menu', 'playing', 'win'
+        let currentLevelIdx = 0;
+        let frameCount = 0;
+        let deaths = 0;
+        let collectedHearts = [];
+        let cameraX = 0;
+
+        const keys = { left: false, right: false, jump: false };
+        let jumpBufferTimer = 0;
+
+        const player = {
+            x: 80, y: 380, w: 32, h: 52,
+            vx: 0, vy: 0,
+            onGround: false,
+            coyoteTimer: 0,
+            jumpsLeft: 2,
+            facing: 1,
+            runCycle: 0
+        };
+
+        let particles = [];
+        let floatingHearts = [];
+
+        // UI Elements
+        const menuOverlay = document.getElementById('menuOverlay');
+        const winOverlay = document.getElementById('winOverlay');
+        const levelGrid = document.getElementById('levelGrid');
+        const menuBtn = document.getElementById('menuBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const hudInfo = document.getElementById('hudInfo');
+        const hudLevelBadge = document.getElementById('hudLevelBadge');
+        const hudPair = document.getElementById('hudPair');
+        const heartsCounter = document.getElementById('heartsCounter');
+        const heartsNum = document.getElementById('heartsNum');
+        const deathsCounter = document.getElementById('deathsCounter');
+        const deathsNum = document.getElementById('deathsNum');
+        const touchControls = document.getElementById('touchControls');
+        const muteBtn = document.getElementById('muteBtn');
+        const topTitle = document.getElementById('topTitle');
+
+        // ==========================================
+        // CUSTOM ANIMATED HUMAN CHARACTER RENDERER
+        // ==========================================
+        function drawHuman(c, charKey, x, y, facing, runCycle, isJumping, name, t, showLabel = true) {
+            const isTall = (charKey === 'xuchucha' || charKey === 'adriana');
+            const scaleY = isTall ? 1.12 : 1.0;
+            const scaleX = charKey === 'xuchucha' ? 1.04 : 1.0;
+            const isBlinking = (Math.floor(t) % 160) > 152;
+            const swing = isJumping ? 0.55 : Math.sin(runCycle) * 0.65;
+
+            c.save();
+            // Position origin at feet center
+            c.translate(x, y);
+            c.scale(facing * scaleX, scaleY);
+
+            // Mystery aura for ***
+            if (charKey === 'mystery') {
+                const pulse = 1 + Math.sin(t * 0.08) * 0.1;
+                const aura = c.createRadialGradient(0, -30, 5, 0, -30, 38 * pulse);
+                aura.addColorStop(0, 'rgba(192, 132, 252, 0.55)');
+                aura.addColorStop(0.6, 'rgba(251, 191, 36, 0.22)');
+                aura.addColorStop(1, 'rgba(168, 85, 247, 0)');
+                c.fillStyle = aura;
+                c.beginPath();
+                c.arc(0, -30, 38 * pulse, 0, Math.PI * 2);
+                c.fill();
+            }
+
+            // Skin & Outfit Palette per character
+            let skin = '#fdd7b8';
+            let topColor = '#3b82f6';
+            let bottomColor = '#1e293b';
+            let shoeColor = '#ffffff';
+            let eyeColor = '#1e293b';
+
+            if (charKey === 'luka') {
+                skin = '#fbd0ae'; topColor = '#2563eb'; bottomColor = '#1e3a8a'; shoeColor = '#ef4444';
+            } else if (charKey === 'adriana') {
+                skin = '#f5c29b'; topColor = '#dc2626'; bottomColor = '#991b1b'; shoeColor = '#fbbf24'; eyeColor = '#0ea5e9';
+            } else if (charKey === 'sandro') {
+                skin = '#f6c7a1'; topColor = '#4d7c0f'; bottomColor = '#1d4ed8'; shoeColor = '#f8fafc';
+            } else if (charKey === 'mia') {
+                skin = '#ffe0c7'; topColor = '#f9a8d4'; bottomColor = '#be185d'; shoeColor = '#ffffff'; eyeColor = '#0284c7';
+            } else if (charKey === 'nia') {
+                skin = '#fdd5b5'; topColor = '#fb7185'; bottomColor = '#312e81'; shoeColor = '#f472b6';
+            } else if (charKey === 'xuchucha') {
+                skin = '#eab991'; topColor = '#0f766e'; bottomColor = '#334155'; shoeColor = '#e2e8f0';
+            } else if (charKey === 'nini') {
+                skin = '#fce0c9'; topColor = '#8b5cf6'; bottomColor = '#1e293b'; shoeColor = '#f472b6';
+            } else if (charKey === 'mystery') {
+                skin = '#0f172a'; topColor = '#1e1b4b'; bottomColor = '#020617'; shoeColor = '#fbbf24'; eyeColor = '#fde047';
+            }
+
+            // --- BACK HAIR (for long-haired characters) ---
+            if (charKey === 'adriana') {
+                c.fillStyle = '#1c1917';
+                c.beginPath();
+                c.ellipse(-2, -36, 13, 22, 0, 0, Math.PI * 2);
+                c.fill();
+            } else if (charKey === 'mia') {
+                c.fillStyle = '#d4a359';
+                c.beginPath();
+                c.ellipse(-3, -36, 12, 19, 0.1, 0, Math.PI * 2);
+                c.fill();
+                // Cute side braid
+                c.beginPath();
+                c.arc(-10, -28, 4.5, 0, Math.PI * 2);
+                c.arc(-11, -21, 4, 0, Math.PI * 2);
+                c.arc(-10, -14, 3.5, 0, Math.PI * 2);
+                c.fill();
+            } else if (charKey === 'nia') {
+                c.fillStyle = '#6b3a22';
+                c.beginPath();
+                c.ellipse(-2, -39, 13, 16, 0, 0, Math.PI * 2);
+                c.fill();
+            } else if (charKey === 'nini') {
+                c.fillStyle = '#3b1d14';
+                c.beginPath();
+                c.ellipse(-2, -33, 14, 24, 0, 0, Math.PI * 2);
+                c.fill();
+            }
+
+            // --- LEGS & SHOES ---
+            if (charKey === 'adriana') {
+                // Flowing glamorous red/gold evening gown
+                c.fillStyle = '#b91c1c';
+                c.beginPath();
+                c.moveTo(-7, -25);
+                c.lineTo(7, -25);
+                c.lineTo(13, -1);
+                c.lineTo(-13, -1);
+                c.closePath();
+                c.fill();
+                // Gold shimmer trim
+                c.strokeStyle = '#fbbf24';
+                c.lineWidth = 2;
+                c.beginPath();
+                c.moveTo(-12, -3);
+                c.lineTo(12, -3);
+                c.stroke();
+            } else if (charKey === 'mystery') {
+                // Flowing trench coat/cloak
+                c.fillStyle = '#0f172a';
+                c.beginPath();
+                c.moveTo(-9, -30);
+                c.lineTo(9, -30);
+                c.lineTo(14, 0);
+                c.lineTo(-14, 0);
+                c.closePath();
+                c.fill();
+                c.strokeStyle = '#a855f7';
+                c.lineWidth = 1.5;
+                c.stroke();
+            } else {
+                // Back leg
+                c.save();
+                c.translate(-3, -17);
+                c.rotate(-swing);
+                c.fillStyle = bottomColor;
+                c.fillRect(-3.5, 0, 7, 14);
+                c.fillStyle = shoeColor;
+                c.beginPath();
+                c.roundRect(-3.5, 13, 10, 5, 2.5);
+                c.fill();
+                c.restore();
+
+                // Front leg
+                c.save();
+                c.translate(3, -17);
+                c.rotate(swing);
+                c.fillStyle = bottomColor;
+                c.fillRect(-3.5, 0, 7, 14);
+                c.fillStyle = shoeColor;
+                c.beginPath();
+                c.roundRect(-3.5, 13, 10, 5, 2.5);
+                c.fill();
+                c.restore();
+            }
+
+            // --- TORSO / OUTFIT ---
+            if (charKey !== 'adriana' && charKey !== 'mystery') {
+                c.fillStyle = topColor;
+                c.beginPath();
+                c.roundRect(-9, -34, 18, 19, 6);
+                c.fill();
+
+                // Pleated skirt for Nia
+                if (charKey === 'nia') {
+                    c.fillStyle = bottomColor;
+                    c.beginPath();
+                    c.moveTo(-9, -19);
+                    c.lineTo(9, -19);
+                    c.lineTo(12, -10);
+                    c.lineTo(-12, -10);
+                    c.closePath();
+                    c.fill();
+                }
+                // Hoodie pocket detail for Luka / Nini
+                if (charKey === 'luka' || charKey === 'nini') {
+                    c.fillStyle = 'rgba(255,255,255,0.25)';
+                    c.beginPath();
+                    c.roundRect(-5, -23, 10, 6, 3);
+                    c.fill();
+                }
+            } else if (charKey === 'adriana') {
+                // Gown bodice
+                c.fillStyle = '#dc2626';
+                c.beginPath();
+                c.roundRect(-7, -34, 14, 14, 5);
+                c.fill();
+                c.fillStyle = '#fbbf24';
+                c.fillRect(-7, -23, 14, 2.5);
+            }
+
+            // --- FRONT ARM (swinging) ---
+            c.save();
+            c.translate(5, -31);
+            c.rotate(charKey === 'adriana' ? -0.4 : -swing * 0.8);
+            c.fillStyle = (charKey === 'adriana' || charKey === 'mystery') ? skin : topColor;
+            c.beginPath();
+            c.roundRect(-2.5, 0, 5, 13, 2.5);
+            c.fill();
+            // Hand
+            c.fillStyle = skin;
+            c.beginPath();
+            c.arc(0, 13, 2.8, 0, Math.PI * 2);
+            c.fill();
+            // Adriana holds a little red rose!
+            if (charKey === 'adriana') {
+                c.strokeStyle = '#16a34a';
+                c.lineWidth = 2;
+                c.beginPath();
+                c.moveTo(0, 13);
+                c.lineTo(8, 3);
+                c.stroke();
+                c.fillStyle = '#e11d48';
+                c.beginPath();
+                c.arc(9, 2, 3.8, 0, Math.PI * 2);
+                c.fill();
+            }
+            c.restore();
+
+            // --- HEAD ---
+            c.fillStyle = skin;
+            c.beginPath();
+            c.arc(0, -44, 10.5, 0, Math.PI * 2);
+            c.fill();
+
+            // --- MYSTERY HOOD ---
+            if (charKey === 'mystery') {
+                c.fillStyle = '#1e1b4b';
+                c.beginPath();
+                c.arc(0, -44, 12.5, Math.PI * 0.85, Math.PI * 2.15);
+                c.lineTo(12, -32);
+                c.lineTo(-12, -32);
+                c.closePath();
+                c.fill();
+                // Glowing eyes inside hood
+                c.fillStyle = '#fde047';
+                c.shadowColor = '#fde047';
+                c.shadowBlur = 8;
+                c.beginPath();
+                c.arc(-3.5, -43, 2, 0, Math.PI * 2);
+                c.arc(4, -43, 2, 0, Math.PI * 2);
+                c.fill();
+                c.shadowBlur = 0;
+            } else {
+                // --- EYES (with blink) ---
+                if (isBlinking) {
+                    c.strokeStyle = '#1e293b';
+                    c.lineWidth = 1.6;
+                    c.beginPath();
+                    c.moveTo(-4, -43); c.lineTo(-1, -43);
+                    c.moveTo(3, -43); c.lineTo(6, -43);
+                    c.stroke();
+                } else {
+                    c.fillStyle = eyeColor;
+                    c.beginPath();
+                    c.arc(-2.2, -43, 1.8, 0, Math.PI * 2);
+                    c.arc(4.8, -43, 1.8, 0, Math.PI * 2);
+                    c.fill();
+                    // Tiny sparkle in eyes
+                    c.fillStyle = '#ffffff';
+                    c.beginPath();
+                    c.arc(-1.8, -43.6, 0.7, 0, Math.PI * 2);
+                    c.arc(5.2, -43.6, 0.7, 0, Math.PI * 2);
+                    c.fill();
+                }
+
+                // Rosy cheeks
+                c.fillStyle = (charKey === 'mia' || charKey === 'nia') ? 'rgba(244,114,182,0.65)' : 'rgba(244,114,182,0.35)';
+                c.beginPath();
+                c.arc(-5, -40, 2.3, 0, Math.PI * 2);
+                c.arc(7, -40, 2.3, 0, Math.PI * 2);
+                c.fill();
+
+                // Smile
+                c.strokeStyle = (charKey === 'adriana') ? '#be123c' : '#7c2d12';
+                c.lineWidth = 1.5;
+                c.beginPath();
+                c.arc(1.5, -41, 3.2, 0.15 * Math.PI, 0.85 * Math.PI);
+                c.stroke();
+
+                // --- NINI'S GLASSES ---
+                if (charKey === 'nini') {
+                    c.strokeStyle = '#1e293b';
+                    c.lineWidth = 1.6;
+                    c.beginPath();
+                    c.roundRect(-6.5, -46.5, 7, 5.5, 2);
+                    c.roundRect(2, -46.5, 7, 5.5, 2);
+                    c.moveTo(0.5, -44);
+                    c.lineTo(2, -44);
+                    c.stroke();
+                }
+
+                // --- FRONT HAIR ---
+                if (charKey === 'luka') {
+                    // Short messy brown hair
+                    c.fillStyle = '#5c3a21';
+                    c.beginPath();
+                    c.arc(0, -47, 10.5, Math.PI, Math.PI * 2);
+                    c.fill();
+                    c.beginPath();
+                    c.moveTo(-8, -52); c.lineTo(-2, -59); c.lineTo(2, -54); c.lineTo(8, -58); c.lineTo(10, -49);
+                    c.closePath();
+                    c.fill();
+                } else if (charKey === 'sandro') {
+                    // Sporty dark spiky hair
+                    c.fillStyle = '#1e293b';
+                    c.beginPath();
+                    c.arc(0, -47, 10.5, Math.PI, Math.PI * 2);
+                    c.fill();
+                    c.beginPath();
+                    c.moveTo(-6, -54); c.lineTo(0, -61); c.lineTo(6, -55); c.lineTo(11, -56); c.lineTo(10, -47);
+                    c.closePath();
+                    c.fill();
+                } else if (charKey === 'xuchucha') {
+                    // Voluminous curly dark hair!
+                    c.fillStyle = '#1c1917';
+                    const curls = [[-8, -50], [-4, -56], [2, -58], [8, -54], [10, -48], [-10, -45], [0, -55]];
+                    curls.forEach(([cx, cy]) => {
+                        c.beginPath();
+                        c.arc(cx, cy, 5.8, 0, Math.PI * 2);
+                        c.fill();
+                    });
+                } else if (charKey === 'adriana') {
+                    c.fillStyle = '#1c1917';
+                    c.beginPath();
+                    c.arc(0, -46, 11, Math.PI * 0.9, Math.PI * 2.1);
+                    c.fill();
+                } else if (charKey === 'mia') {
+                    c.fillStyle = '#d4a359';
+                    c.beginPath();
+                    c.arc(0, -46, 11, Math.PI * 0.85, Math.PI * 2.15);
+                    c.fill();
+                } else if (charKey === 'nia') {
+                    c.fillStyle = '#6b3a22';
+                    c.beginPath();
+                    c.arc(0, -46, 11, Math.PI * 0.85, Math.PI * 2.15);
+                    c.fill();
+                    // Cute pink bow!
+                    c.fillStyle = '#ec4899';
+                    c.beginPath();
+                    c.arc(-7, -54, 4, 0, Math.PI * 2);
+                    c.arc(-1, -55, 4, 0, Math.PI * 2);
+                    c.fill();
+                } else if (charKey === 'nini') {
+                    c.fillStyle = '#3b1d14';
+                    c.beginPath();
+                    c.arc(0, -46, 11, Math.PI * 0.85, Math.PI * 2.15);
+                    c.fill();
+                }
+            }
+
+            c.restore();
+
+            // Floating glowing question marks around ***
+            if (charKey === 'mystery') {
+                c.save();
+                c.font = 'bold 14px Fredoka, sans-serif';
+                c.fillStyle = '#fde047';
+                c.textAlign = 'center';
+                const qy = y - 68 + Math.sin(t * 0.08) * 5;
+                c.fillText('?', x - 18, qy);
+                c.fillText('?', x + 18, qy - 6);
+                c.restore();
+            }
+
+            // Name tag cleanly above character
+            if (showLabel && name) {
+                const tagY = y - (isTall ? 78 : 70);
+                c.save();
+                c.font = 'bold 13px Fredoka, sans-serif';
+                const tw = c.measureText(name).width;
+                c.fillStyle = 'rgba(255, 255, 255, 0.92)';
+                c.beginPath();
+                c.roundRect(x - tw / 2 - 7, tagY - 11, tw + 14, 19, 8);
+                c.fill();
+                c.fillStyle = charKey === 'mystery' ? '#9333ea' : '#1e293b';
+                c.textAlign = 'center';
+                c.textBaseline = 'middle';
+                c.fillText(name, x, tagY - 1);
+                c.restore();
+            }
+        }
+
+        // ==========================================
+        // RESIZE CANVAS RESPONSIVELY
+        // ==========================================
+        function resizeCanvas() {
+            const parent = canvas.parentElement;
+            const rect = parent.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            viewW = rect.width;
+            viewH = rect.height;
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        // ==========================================
+        // LEVEL SELECTOR WITH PORTRAITS
+        // ==========================================
+        function renderMenu() {
+            levelGrid.innerHTML = '';
+            LEVELS.forEach((lvl, idx) => {
+                const btn = document.createElement('button');
+                btn.className = `p-3 sm:p-4 rounded-2xl border-2 bg-gradient-to-br ${lvl.cardGrad} text-left shadow-sm hover:shadow-md transition-all btn-bounce flex flex-col gap-2 w-full`;
+                btn.innerHTML = `
+                    <div class="flex items-center justify-between w-full">
+                        <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full text-white ${lvl.badgeColor}">
+                            ${lvl.difficulty} • ${lvl.theme}
+                        </span>
+                        <span class="text-xs font-bold text-slate-500">Level ${idx + 1}</span>
+                    </div>
+                    <div class="flex items-center justify-between w-full">
+                        <canvas class="portrait-canvas rounded-xl bg-white/60 border border-white w-full h-20" data-idx="${idx}" width="260" height="80"></canvas>
+                    </div>
+                    <div class="flex items-center justify-between w-full text-xs sm:text-sm font-bold px-1">
+                        <span class="text-slate-800">${lvl.player}</span>
+                        <span class="text-pink-500">❤️</span>
+                        <span class="text-pink-600">${lvl.lover}</span>
+                    </div>
+                `;
+                btn.addEventListener('click', () => {
+                    initAudio();
+                    startLevel(idx);
+                });
+                levelGrid.appendChild(btn);
+            });
+
+            // Draw mini animated portraits
+            document.querySelectorAll('.portrait-canvas').forEach(pc => {
+                const idx = parseInt(pc.dataset.idx, 10);
+                const lvl = LEVELS[idx];
+                const pctx = pc.getContext('2d');
+                pctx.clearRect(0, 0, pc.width, pc.height);
+                drawHuman(pctx, lvl.playerKey, 75, 74, 1, 0, false, '', 10, false);
+                pctx.font = '20px sans-serif';
+                pctx.textAlign = 'center';
+                pctx.fillText('💘', 130, 46);
+                drawHuman(pctx, lvl.loverKey, 185, 74, -1, 0, false, '', 10, false);
+            });
+        }
+
+        // ==========================================
+        // START & RESET LEVEL
+        // ==========================================
+        function startLevel(idx) {
+            currentLevelIdx = idx;
+            deaths = 0;
+            const lvl = LEVELS[currentLevelIdx];
+            collectedHearts = lvl.hearts.map(() => false);
+            updateHUD();
+
+            gameState = 'playing';
+            menuOverlay.classList.add('hidden');
+            winOverlay.classList.add('hidden');
+            menuBtn.classList.remove('hidden');
+            restartBtn.classList.remove('hidden');
+            hudInfo.classList.remove('hidden');
+            heartsCounter.classList.remove('hidden');
+            deathsCounter.classList.remove('hidden');
+            touchControls.classList.remove('hidden');
+            topTitle.classList.add('hidden', 'sm:block');
+
+            hudLevelBadge.textContent = `L${idx + 1} • ${lvl.difficulty}`;
+            hudLevelBadge.className = `px-2 py-0.5 rounded-full text-white text-xs ${lvl.badgeColor}`;
+            hudPair.textContent = `${lvl.player} → ${lvl.lover}`;
+
+            respawnPlayer();
+            initFloatingHearts();
+            resizeCanvas();
+        }
+
+        function updateHUD() {
+            const lvl = LEVELS[currentLevelIdx];
+            const got = collectedHearts.filter(Boolean).length;
+            heartsNum.textContent = `${got}/${lvl.hearts.length}`;
+            deathsNum.textContent = deaths;
+        }
+
+        function respawnPlayer() {
+            const lvl = LEVELS[currentLevelIdx];
+            player.x = lvl.spawn.x;
+            player.y = lvl.spawn.y;
+            player.vx = 0;
+            player.vy = 0;
+            player.onGround = false;
+            player.coyoteTimer = 0;
+            player.jumpsLeft = 2;
+            player.facing = 1;
+            player.runCycle = 0;
+            cameraX = 0;
+        }
+
+        function triggerFail() {
+            sfxFail();
+            deaths++;
+            updateHUD();
+            for (let i = 0; i < 16; i++) {
+                particles.push({
+                    x: player.x + player.w / 2 - cameraX,
+                    y: player.y + player.h / 2,
+                    vx: (Math.random() - 0.5) * 9,
+                    vy: (Math.random() - 0.8) * 9,
+                    life: 35, maxLife: 35,
+                    size: Math.random() * 6 + 3,
+                    color: i % 2 === 0 ? '#ef4444' : '#ffffff',
+                    type: 'dot'
+                });
+            }
+            respawnPlayer();
+        }
+
+        function triggerWin() {
+            if (gameState === 'win') return;
+            gameState = 'win';
+            sfxWin();
+
+            const lvl = LEVELS[currentLevelIdx];
+            const got = collectedHearts.filter(Boolean).length;
+            document.getElementById('winHearts').textContent = `${got}/${lvl.hearts.length}`;
+            document.getElementById('winDeaths').textContent = deaths;
+
+            const isLast = currentLevelIdx === LEVELS.length - 1;
+            document.getElementById('winTitle').textContent = isLast ? "All Love Stories Complete! 🎉" : "True Love Reached! 💖";
+            document.getElementById('winMessage').textContent = `${lvl.player} finally reached ${lvl.lover}!`;
+            document.getElementById('nextLevelBtn').textContent = isLast ? "Play Level 1 ↺" : "Next Level →";
+
+            winOverlay.classList.remove('hidden');
+
+            // Draw celebrating couple on winCanvas
+            winCtx.clearRect(0, 0, winCanvas.width, winCanvas.height);
+            drawHuman(winCtx, lvl.playerKey, 85, 108, 1, 0, false, lvl.player, 10, false);
+            drawHeart(winCtx, 120, 38, 22, '#ec4899');
+            drawHuman(winCtx, lvl.loverKey, 155, 108, -1, 0, false, lvl.lover, 10, false);
+
+            for (let i = 0; i < 65; i++) {
+                particles.push({
+                    x: viewW / 2,
+                    y: viewH / 2,
+                    vx: (Math.random() - 0.5) * 14,
+                    vy: (Math.random() - 0.85) * 14,
+                    life: 110 + Math.random() * 50,
+                    maxLife: 160,
+                    size: Math.random() * 8 + 5,
+                    color: ['#ec4899', '#f43f5e', '#fbbf24', '#38bdf8', '#a855f7'][Math.floor(Math.random() * 5)],
+                    type: Math.random() > 0.4 ? 'confetti' : 'heart'
+                });
+            }
+        }
+
+        function initFloatingHearts() {
+            floatingHearts = [];
+            for (let i = 0; i < 10; i++) {
+                floatingHearts.push({
+                    dx: (Math.random() - 0.5) * 65,
+                    dy: Math.random() * 55,
+                    speed: 0.45 + Math.random() * 0.7,
+                    size: 10 + Math.random() * 8
+                });
+            }
+        }
+
+        // ==========================================
+        // CONTROLS
+        // ==========================================
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'Space', ' '].includes(e.key)) e.preventDefault();
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+            if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ') {
+                if (!keys.jump) jumpBufferTimer = 8;
+                keys.jump = true;
+            }
+            if ((e.key === 'r' || e.key === 'R') && gameState === 'playing') {
+                startLevel(currentLevelIdx);
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+            if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ') keys.jump = false;
+        });
+
+        function bindTouchButton(id, keyName) {
+            const el = document.getElementById(id);
+            const press = (e) => {
+                e.preventDefault();
+                initAudio();
+                if (keyName === 'jump' && !keys.jump) jumpBufferTimer = 8;
+                keys[keyName] = true;
+            };
+            const release = (e) => {
+                e.preventDefault();
+                keys[keyName] = false;
+            };
+            el.addEventListener('mousedown', press);
+            el.addEventListener('mouseup', release);
+            el.addEventListener('mouseleave', release);
+            el.addEventListener('touchstart', press, { passive: false });
+            el.addEventListener('touchend', release, { passive: false });
+            el.addEventListener('touchcancel', release, { passive: false });
+        }
+
+        bindTouchButton('btnLeft', 'left');
+        bindTouchButton('btnRight', 'right');
+        bindTouchButton('btnJump', 'jump');
+
+        menuBtn.addEventListener('click', () => {
+            gameState = 'menu';
+            menuOverlay.classList.remove('hidden');
+            winOverlay.classList.add('hidden');
+            menuBtn.classList.add('hidden');
+            restartBtn.classList.add('hidden');
+            hudInfo.classList.add('hidden');
+            heartsCounter.classList.add('hidden');
+            deathsCounter.classList.add('hidden');
+            touchControls.classList.add('hidden');
+            topTitle.classList.remove('hidden');
+        });
+
+        restartBtn.addEventListener('click', () => startLevel(currentLevelIdx));
+        document.getElementById('replayBtn').addEventListener('click', () => startLevel(currentLevelIdx));
+        document.getElementById('winMenuBtn').addEventListener('click', () => menuBtn.click());
+        document.getElementById('nextLevelBtn').addEventListener('click', () => {
+            startLevel(currentLevelIdx < LEVELS.length - 1 ? currentLevelIdx + 1 : 0);
+        });
+        muteBtn.addEventListener('click', () => {
+            isMuted = !isMuted;
+            muteBtn.textContent = isMuted ? '🔇' : '🔊';
+        });
+
+        // ==========================================
+        // PHYSICS & UPDATE LOOP
+        // ==========================================
+        function getPlatformState(p) {
+            let x = p.x, y = p.y, active = true, alpha = 1;
+            if (p.type === 'moving') {
+                const offset = Math.sin(frameCount * p.speed) * p.range;
+                if (p.axis === 'x') x += offset;
+                if (p.axis === 'y') y += offset;
+            } else if (p.type === 'disappearing') {
+                const cycle = (frameCount + p.phase) % p.period;
+                if (cycle > p.period * 0.65) { active = false; alpha = 0.14; }
+                else if (cycle > p.period * 0.5) alpha = (Math.floor(frameCount / 6) % 2 === 0) ? 0.85 : 0.3;
+            }
+            return { x, y, w: p.w, h: p.h, active, alpha, color: p.color, type: p.type };
+        }
+
+        function update() {
+            frameCount++;
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                pt.x += pt.vx;
+                pt.y += pt.vy;
+                pt.vy += 0.24;
+                pt.life--;
+                if (pt.life <= 0) particles.splice(i, 1);
+            }
+
+            if (gameState !== 'playing') return;
+            const lvl = LEVELS[currentLevelIdx];
+
+            const accel = 0.9;
+            const maxSpeed = 5.4;
+            const friction = player.onGround ? 0.82 : 0.9;
+
+            if (keys.left) { player.vx -= accel; player.facing = -1; }
+            if (keys.right) { player.vx += accel; player.facing = 1; }
+            player.vx *= friction;
+            if (Math.abs(player.vx) > maxSpeed) player.vx = Math.sign(player.vx) * maxSpeed;
+
+            if (Math.abs(player.vx) > 0.4 && player.onGround) {
+                player.runCycle += Math.abs(player.vx) * 0.08;
+            } else {
+                player.runCycle = 0;
+            }
+
+            player.vy += 0.58;
+            if (player.vy > 13) player.vy = 13;
+
+            if (player.onGround) {
+                player.coyoteTimer = 8;
+                player.jumpsLeft = 2;
+            } else if (player.coyoteTimer > 0) {
+                player.coyoteTimer--;
+            }
+
+            if (jumpBufferTimer > 0) {
+                jumpBufferTimer--;
+                if (player.coyoteTimer > 0) {
+                    player.vy = -12.3;
+                    player.onGround = false;
+                    player.coyoteTimer = 0;
+                    player.jumpsLeft = 1;
+                    jumpBufferTimer = 0;
+                    sfxJump(false);
+                } else if (player.jumpsLeft > 0) {
+                    player.vy = -11.3;
+                    player.jumpsLeft--;
+                    jumpBufferTimer = 0;
+                    sfxJump(true);
+                    for (let i = 0; i < 6; i++) {
+                        particles.push({
+                            x: player.x + player.w / 2 - cameraX,
+                            y: player.y + player.h,
+                            vx: (Math.random() - 0.5) * 4,
+                            vy: Math.random() * 2,
+                            life: 18, maxLife: 18, size: 4, color: '#ffffff', type: 'dot'
+                        });
+                    }
+                }
+            }
+
+            player.x += player.vx;
+            if (player.x < 0) player.x = 0;
+
+            const prevBottom = player.y + player.h;
+            player.y += player.vy;
+            player.onGround = false;
+
+            lvl.platforms.forEach(p => {
+                const st = getPlatformState(p);
+                if (!st.active) return;
+                const withinX = player.x + player.w > st.x + 4 && player.x < st.x + st.w - 4;
+                if (withinX && player.vy >= 0 && prevBottom <= st.y + 12 && player.y + player.h >= st.y) {
+                    player.y = st.y - player.h;
+                    player.vy = 0;
+                    player.onGround = true;
+                    if (p.type === 'moving' && p.axis === 'x') {
+                        player.x += Math.sin(frameCount * p.speed) * p.range - Math.sin((frameCount - 1) * p.speed) * p.range;
+                    }
+                }
+            });
+
+            // Springs
+            lvl.springs.forEach(sp => {
+                if (
+                    player.x + player.w > sp.x && player.x < sp.x + sp.w &&
+                    player.y + player.h >= sp.y && player.y + player.h <= sp.y + sp.h + 12 &&
+                    player.vy >= 0
+                ) {
+                    player.vy = -16.5;
+                    player.jumpsLeft = 1;
+                    sfxSpring();
+                }
+            });
+
+            // Collect hearts
+            lvl.hearts.forEach((ht, i) => {
+                if (collectedHearts[i]) return;
+                const dist = Math.hypot((player.x + player.w / 2) - ht.x, (player.y + player.h / 2) - ht.y);
+                if (dist < 30) {
+                    collectedHearts[i] = true;
+                    sfxHeart();
+                    updateHUD();
+                    for (let k = 0; k < 8; k++) {
+                        particles.push({
+                            x: ht.x - cameraX, y: ht.y,
+                            vx: (Math.random() - 0.5) * 6, vy: (Math.random() - 0.5) * 6,
+                            life: 24, maxLife: 24, size: 5, color: '#f472b6', type: 'heart'
+                        });
+                    }
+                }
+            });
+
+            if (player.y > 600) { triggerFail(); return; }
+
+            // Hazards
+            for (const h of lvl.hazards) {
+                if (h.type === 'bouncer') {
+                    const hy = h.y + Math.sin(frameCount * h.speed) * h.range;
+                    if (Math.hypot((player.x + player.w / 2) - h.x, (player.y + player.h / 2) - hy) < h.r + 12) {
+                        triggerFail(); return;
+                    }
+                } else if (h.type === 'spike') {
+                    if (player.x + player.w - 6 > h.x && player.x + 6 < h.x + h.w && player.y + player.h - 4 > h.y && player.y + 8 < h.y + h.h) {
+                        triggerFail(); return;
+                    }
+                } else if (h.type === 'laser') {
+                    const cycle = (frameCount + h.phase) % h.period;
+                    if (cycle < h.period * 0.55 && player.x + player.w - 5 > h.x && player.x + 5 < h.x + h.w && player.y + player.h - 4 > h.y && player.y + 4 < h.y + h.h) {
+                        triggerFail(); return;
+                    }
+                }
+            }
+
+            // Win check
+            if (Math.hypot((player.x + player.w / 2) - lvl.goalX, (player.y + player.h / 2) - (lvl.goalY + 28)) < 50) {
+                triggerWin(); return;
+            }
+
+            const targetCamX = Math.max(0, player.x - viewW * 0.35);
+            cameraX += (targetCamX - cameraX) * 0.12;
+        }
+
+        // ==========================================
+        // DRAWING HELPERS
+        // ==========================================
+        function drawRoundedRect(c, x, y, w, h, r) {
+            c.beginPath();
+            c.roundRect(x, y, w, h, r);
+            c.fill();
+        }
+
+        function drawHeart(c, x, y, size, color) {
+            c.save();
+            c.fillStyle = color;
+            c.translate(x, y);
+            c.beginPath();
+            c.moveTo(0, size / 4);
+            c.bezierCurveTo(0, 0, -size / 2, 0, -size / 2, size / 4);
+            c.bezierCurveTo(-size / 2, size / 2, 0, size * 0.75, 0, size);
+            c.bezierCurveTo(0, size * 0.75, size / 2, size / 2, size / 2, size / 4);
+            c.bezierCurveTo(size / 2, 0, 0, 0, 0, size / 4);
+            c.fill();
+            c.restore();
+        }
+
+        function draw() {
+            const lvl = LEVELS[currentLevelIdx];
+            const worldScale = Math.min(1.15, Math.max(0.62, viewH / 540));
+
+            const grad = ctx.createLinearGradient(0, 0, 0, viewH);
+            grad.addColorStop(0, lvl.skyTop);
+            grad.addColorStop(1, lvl.skyBottom);
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, viewW, viewH);
+
+            // Background clouds / stars
+            for (let i = 0; i < 8; i++) {
+                const bx = ((i * 220 - cameraX * 0.2) % (viewW + 260) + (viewW + 260)) % (viewW + 260) - 80;
+                const by = 55 + (i % 3) * 50;
+                if (lvl.darkBg) {
+                    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+                    ctx.beginPath();
+                    ctx.arc(bx, by, (i % 2 === 0 ? 2.5 : 1.5), 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+                    ctx.beginPath();
+                    ctx.arc(bx, by, 26, 0, Math.PI * 2);
+                    ctx.arc(bx + 24, by - 8, 20, 0, Math.PI * 2);
+                    ctx.arc(bx + 46, by, 22, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            ctx.save();
+            ctx.scale(worldScale, worldScale);
+            ctx.translate(-cameraX, 0);
+
+            // Platforms
+            lvl.platforms.forEach(p => {
+                const st = getPlatformState(p);
+                ctx.save();
+                ctx.globalAlpha = st.alpha;
+                ctx.fillStyle = st.color;
+                drawRoundedRect(ctx, st.x, st.y, st.w, st.h, 12);
+                ctx.fillStyle = 'rgba(255,255,255,0.32)';
+                drawRoundedRect(ctx, st.x + 6, st.y + 4, st.w - 12, 8, 4);
+                ctx.restore();
+            });
+
+            // Springs
+            lvl.springs.forEach(sp => {
+                ctx.fillStyle = '#fbbf24';
+                drawRoundedRect(ctx, sp.x, sp.y, sp.w, sp.h, 5);
+                ctx.fillStyle = '#ef4444';
+                drawRoundedRect(ctx, sp.x + 4, sp.y + 2, sp.w - 8, 5, 2);
+            });
+
+            // Collectible mini hearts
+            lvl.hearts.forEach((ht, i) => {
+                if (collectedHearts[i]) return;
+                const bob = Math.sin(frameCount * 0.08 + i) * 5;
+                drawHeart(ctx, ht.x, ht.y - 8 + bob, 16, '#ec4899');
+            });
+
+            // Hazards
+            lvl.hazards.forEach(h => {
+                if (h.type === 'bouncer') {
+                    const hy = h.y + Math.sin(frameCount * h.speed) * h.range;
+                    ctx.fillStyle = h.color;
+                    ctx.beginPath();
+                    ctx.arc(h.x, hy, h.r, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+                    ctx.beginPath();
+                    ctx.arc(h.x - 5, hy - 5, h.r * 0.35, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (h.type === 'spike') {
+                    const sw = h.w / 3;
+                    ctx.fillStyle = '#334155';
+                    for (let i = 0; i < 3; i++) {
+                        ctx.beginPath();
+                        ctx.moveTo(h.x + i * sw, h.y + h.h);
+                        ctx.lineTo(h.x + i * sw + sw / 2, h.y);
+                        ctx.lineTo(h.x + (i + 1) * sw, h.y + h.h);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                } else if (h.type === 'laser') {
+                    const isOn = ((frameCount + h.phase) % h.period) < h.period * 0.55;
+                    ctx.fillStyle = '#475569';
+                    drawRoundedRect(ctx, h.x - 4, h.y - 8, h.w + 8, 10, 4);
+                    drawRoundedRect(ctx, h.x - 4, h.y + h.h - 2, h.w + 8, 10, 4);
+                    if (isOn) {
+                        ctx.fillStyle = 'rgba(239, 68, 68, 0.35)';
+                        drawRoundedRect(ctx, h.x - 5, h.y, h.w + 10, h.h, 4);
+                        ctx.fillStyle = '#ef4444';
+                        drawRoundedRect(ctx, h.x + 2, h.y, h.w - 4, h.h, 3);
+                    }
+                }
+            });
+
+            // Floating hearts around Lover
+            floatingHearts.forEach(fh => {
+                const hy = lvl.goalY - 10 - ((frameCount * fh.speed + fh.dy) % 65);
+                drawHeart(ctx, lvl.goalX + fh.dx, hy, fh.size, '#f472b6');
+            });
+
+            // Draw Lover standing on goal platform
+            drawHuman(ctx, lvl.loverKey, lvl.goalX, lvl.goalY + 60, -1, 0, false, lvl.lover, frameCount, true);
+
+            // Draw Player
+            drawHuman(
+                ctx, lvl.playerKey,
+                player.x + player.w / 2, player.y + player.h,
+                player.facing, player.runCycle, !player.onGround,
+                lvl.player, frameCount, true
+            );
+
+            ctx.restore();
+
+            // Screen-space particles
+            particles.forEach(pt => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+                if (pt.type === 'heart') drawHeart(ctx, pt.x, pt.y, pt.size * 1.4, pt.color);
+                else {
+                    ctx.fillStyle = pt.color;
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, pt.size / 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            });
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            renderMenu();
+            resizeCanvas();
+            gameLoop();
+        };
+    </script>
+</body>
+</html>
